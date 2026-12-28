@@ -1,0 +1,283 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kidney exchange: how long should a cycle be?</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600&display=swap">
+<style>
+  :root {
+    --paper: #faf8f3; --card: #ffffff; --ink: #1b1b1b; --muted: #66625a; --line: #dfdacf;
+    --two: #257de0; --three: #e0601c; --four: #00907a;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--paper); color: var(--ink); font: 16px/1.5 "Space Grotesk", system-ui, sans-serif; }
+  main { max-width: 1120px; margin: 0 auto; padding: 36px 20px 60px; }
+  h1 { font-size: clamp(26px, 4vw, 38px); line-height: 1.15; margin: 0 0 10px; letter-spacing: -.02em; font-weight: 600; }
+  .lede { max-width: 700px; margin: 0 0 26px; color: var(--muted); }
+  a { color: #1d4fb8; }
+  .controls { display: flex; flex-wrap: wrap; gap: 18px 28px; align-items: end; margin-bottom: 16px; }
+  .field > span { display: block; font-size: 13px; color: var(--muted); margin-bottom: 5px; }
+  select, .seg button { font: inherit; font-size: 15px; color: inherit; background: var(--card); border: 1px solid var(--line); height: 38px; padding: 0 13px; }
+  select { border-radius: 8px; }
+  .seg { display: flex; }
+  .seg button { cursor: pointer; margin-left: -1px; }
+  .seg button:first-child { border-radius: 8px 0 0 8px; margin-left: 0; }
+  .seg button:last-child { border-radius: 0 8px 8px 0; }
+  .seg button[aria-pressed=true] { background: var(--ink); color: #fff; border-color: var(--ink); }
+  .seg button:disabled { color: #b3ada1; cursor: not-allowed; }
+  :focus-visible { outline: 2px solid #1d4fb8; outline-offset: 2px; }
+  .layout { display: grid; grid-template-columns: minmax(0, 1fr) 260px; gap: 20px; align-items: start; }
+  .stage { background: var(--card); border: 1px solid var(--line); border-radius: 12px; position: relative; }
+  svg { display: block; width: 100%; height: auto; }
+  .node { transition: transform .6s cubic-bezier(.3, .7, .2, 1); cursor: default; }
+  .node circle { fill: #fff; stroke: var(--ink); stroke-width: 1.5; }
+  .node text { font-weight: 600; text-anchor: middle; dominant-baseline: central; fill: var(--ink); pointer-events: none; }
+  .node.hard circle { fill: var(--ink); }
+  .node.hard text { fill: #fff; }
+  .node.out circle { stroke: #b9b3a6; }
+  .node.out:not(.hard) text { fill: #8a857a; }
+  .node.out.hard circle { fill: #8a857a; stroke: #8a857a; }
+  .arc { fill: none; stroke-width: 2.4; animation: appear .3s .45s both; }
+  .could { stroke: #a9a294; stroke-width: 1; }
+  @keyframes appear { from { opacity: 0; } }
+  @media (prefers-reduced-motion: reduce) { .node { transition: none; } .arc { animation: none; } }
+  .rule { stroke: var(--line); }
+  .rowlabel { font-size: 13px; fill: var(--muted); }
+  .side > div { border-top: 1px solid var(--line); padding: 12px 0; }
+  .side > div:first-child { border-top: 0; padding-top: 0; }
+  .big { font-size: 50px; line-height: 1; font-weight: 600; letter-spacing: -.03em; }
+  .side p { margin: 4px 0 0; font-size: 15px; }
+  .side b { font-weight: 600; }
+  .key { display: grid; gap: 5px; font-size: 14px; color: var(--muted); }
+  .key i { display: inline-block; width: 22px; height: 0; border-top: 3px solid; vertical-align: middle; margin-right: 8px; }
+  .key .dot { width: 14px; height: 14px; border: 1.5px solid var(--ink); border-radius: 50%; margin: 0 12px 0 4px; }
+  .key .dot.h { background: var(--ink); }
+  #tip { position: absolute; pointer-events: none; background: var(--ink); color: #fff; font-size: 13px; line-height: 1.4; padding: 7px 10px; border-radius: 6px; max-width: 220px; opacity: 0; }
+  .notes { max-width: 700px; margin-top: 30px; color: var(--muted); font-size: 15px; }
+  @media (max-width: 820px) { .layout { grid-template-columns: 1fr; } .side { display: grid; grid-template-columns: 1fr 1fr; gap: 0 24px; } .side > div:first-child { grid-column: 1 / -1; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>How long should a kidney exchange cycle be?</h1>
+  <p class="lede">Each circle is a patient whose own donor is not a match, labelled with the patient's blood type.
+    An arrow means one pair's donor gives to another pair's patient. Every arrow in a cycle has to happen
+    or none of them do, so hospitals cap how long a cycle can get. Change the cap and see who gains a transplant.</p>
+
+  <div class="controls">
+    <label class="field"><span>Pool</span><select id="pool"></select></label>
+    <div class="field"><span>Longest cycle allowed</span><div class="seg" id="cap"></div></div>
+    <div class="field"><span>Plan for</span><div class="seg" id="goal"></div></div>
+    <div class="field" id="levelField"><span id="levelName"></span><div class="seg" id="level"></div></div>
+  </div>
+
+  <div class="layout">
+    <div class="stage" id="stage"><svg id="svg" role="img" aria-label="Matched pairs grouped by cycle"></svg><div id="tip"></div></div>
+    <div class="side" aria-live="polite">
+      <div><div class="big" id="total"></div><p id="totalText"></p></div>
+      <div><p id="gap"></p></div>
+      <div><p id="hard"></p></div>
+      <div id="riskRow"><p id="risk"></p></div>
+      <div class="key">
+        <span><i style="border-color:var(--two)"></i>2-way swap</span>
+        <span><i style="border-color:var(--three)"></i>3-way cycle</span>
+        <span><i style="border-color:var(--four)"></i>4 or more</span>
+        <span><i class="dot h"></i>Hard to match (PRA 80%+)</span>
+        <span><i class="dot"></i>Everyone else</span>
+      </div>
+    </div>
+  </div>
+
+  <p class="notes">Pools are synthetic, from the <a href="https://preflib.github.io/PrefLib-Jekyll/dataset/00036">PrefLib kidney data</a>.
+    Every plan here was solved to optimality ahead of time with the cycle model in the
+    <a href="https://github.com/am12523/kidney-exchange">project repo</a>. Hover over a pair to see everyone its donor could give to.</p>
+</main>
+
+<script src="pools.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const NS = "http://www.w3.org/2000/svg";
+const W = 820;
+const state = { pool: 7, cap: "3", goal: "most", level: { hard: "2", risk: "0.2" } };
+
+const GOALS = { most: "Most transplants", hard: "Hard-to-match first", risk: "Donors dropping out" };
+const LEVELS = {
+  hard: { name: "Bonus per hard-to-match patient", values: [["0.5", "+0.5"], ["1", "+1"], ["2", "+2"], ["5", "+5"]] },
+  risk: { name: "Chance each donation falls through", values: [["0.1", "10%"], ["0.2", "20%"], ["0.3", "30%"], ["0.5", "50%"]] },
+};
+
+function plan(p, cap = state.cap, goal = state.goal) {
+  if (goal === "hard") return p.plans[`${cap}b${state.level.hard}`];
+  if (goal === "risk") return p.plans[`${cap}q${state.level.risk}`];
+  return p.plans[cap];
+}
+const count = cycles => cycles.reduce((n, c) => n + c.length, 0);
+const expected = (cycles, q) => cycles.reduce((n, c) => n + c.length * (1 - q) ** c.length, 0);
+
+function buttons(id, items, value, pick, off = () => false) {
+  $(id).replaceChildren(...items.map(([v, label]) => {
+    const b = document.createElement("button");
+    b.textContent = label;
+    b.setAttribute("aria-pressed", v === value);
+    b.disabled = off(v);
+    b.onclick = () => { pick(v); draw(); };
+    return b;
+  }));
+}
+
+// Lay the cycles out in shelves, biggest first, with the unmatched pairs underneath.
+function layout(p, cycles) {
+  const r = { 16: 19, 32: 15, 64: 11.5 }[p.n];
+  const pos = {}, gap = r * 1.5;
+  const boxes = cycles.map(c => {
+    const k = c.length;
+    const R = k === 2 ? r * 1.9 : Math.max(r * 2, r * 1.75 / Math.sin(Math.PI / k));
+    return { c, R, w: 2 * (R + r) + gap, h: (k === 2 ? 2 * r : 2 * (R + r)) + gap };
+  }).sort((a, b) => b.h - a.h || a.c[0] - b.c[0]);
+
+  let y = 26;
+  const pad = 22;
+  while (boxes.length) {
+    const shelf = boxes[0].h, columns = [];
+    let x = 0;
+    while (boxes.length && x + boxes[0].w <= W - 2 * pad) {
+      const col = { x, w: boxes[0].w, items: [], h: 0 };
+      while (boxes.length && col.h + boxes[0].h <= shelf + 1 && boxes[0].w <= col.w + 1) {
+        const b = boxes.shift();
+        col.items.push({ b, y: col.h });
+        col.h += b.h;
+      }
+      x += col.w;
+      columns.push(col);
+    }
+    const shift = (W - x) / 2;
+    for (const col of columns) for (const { b, y: dy } of col.items) {
+      const cx = shift + col.x + col.w / 2, cy = y + (shelf - col.h) / 2 + dy + b.h / 2;
+      b.c.forEach((v, j) => {
+        const t = b.c.length === 2 ? Math.PI * (1 - j) : -Math.PI / 2 + 2 * Math.PI * j / b.c.length;
+        pos[v] = [cx + b.R * Math.cos(t), cy + b.R * Math.sin(t)];
+      });
+    }
+    y += shelf;
+  }
+  const line = y + 12;
+  const rest = [...Array(p.n).keys()].map(k => k + 1).filter(v => !pos[v]);
+  const step = r * 2.55, perRow = Math.floor((W - 2 * pad - 2 * r) / step) + 1;
+  rest.forEach((v, j) => pos[v] = [pad + r + (j % perRow) * step, line + 40 + r + Math.floor(j / perRow) * step]);
+  return { pos, r, line, rest, height: line + 40 + Math.ceil(rest.length / perRow) * step + 18 };
+}
+
+function arrow(from, to, r, bend) {
+  const [x1, y1] = from, [x2, y2] = to;
+  const d = Math.hypot(x2 - x1, y2 - y1), ux = (x2 - x1) / d, uy = (y2 - y1) / d;
+  const mx = (x1 + x2) / 2 + uy * bend, my = (y1 + y2) / 2 - ux * bend;
+  const trim = (x, y, by) => { const l = Math.hypot(mx - x, my - y); return [x + (mx - x) / l * by, y + (my - y) / l * by]; };
+  const a = trim(x1, y1, r + 2), b = trim(x2, y2, r + 5);
+  return `M${a} Q${mx},${my} ${b}`;
+}
+
+function el(tag, attrs, parent) {
+  const e = document.createElementNS(NS, tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  parent.append(e);
+  return e;
+}
+
+let nodes = {}, drawn = null, height = 0;
+function draw() {
+  const p = POOLS[state.pool], svg = $("svg"), cycles = plan(p);
+  $("tip").style.opacity = 0;
+  if (drawn !== p) {
+    svg.replaceChildren();
+    const defs = el("defs", {}, svg);
+    for (const c of ["two", "three", "four"]) {
+      const m = el("marker", { id: c, viewBox: "0 0 8 8", refX: 5, refY: 4, markerWidth: 4.6, markerHeight: 4.6, orient: "auto" }, defs);
+      el("path", { d: "M0,0 L8,4 L0,8 z", fill: `var(--${c})` }, m);
+    }
+    for (const g of ["back", "arcs", "front"]) el("g", { id: g }, svg);
+    nodes = {};
+    drawn = p;
+    // keep one height per pool so the page does not jump when the cap changes
+    height = Math.max(...Object.values(p.plans).map(c => layout(p, c).height));
+  }
+  const L = layout(p, cycles);
+  svg.setAttribute("viewBox", `0 0 ${W} ${height}`);
+
+  const back = $("back");
+  back.replaceChildren();
+  el("line", { class: "rule", x1: 22, x2: W - 22, y1: L.line, y2: L.line }, back);
+  el("text", { class: "rowlabel", x: 22, y: L.line + 22 }, back).textContent =
+    L.rest.length ? `Not matched (${L.rest.length})` : "Everyone is matched";
+
+  const arcs = $("arcs");
+  arcs.replaceChildren();
+  for (const c of cycles) {
+    const color = c.length === 2 ? "two" : c.length === 3 ? "three" : "four";
+    c.forEach((u, j) => el("path", {
+      class: "arc", d: arrow(L.pos[u], L.pos[c[(j + 1) % c.length]], L.r, c.length === 2 ? L.r * .9 : 0),
+      stroke: `var(--${color})`, "marker-end": `url(#${color})`,
+    }, arcs));
+  }
+
+  for (let v = 1; v <= p.n; v++) {
+    if (!nodes[v]) {
+      const g = nodes[v] = el("g", {}, $("front"));
+      el("circle", { r: L.r }, g);
+      el("text", { "font-size": L.r * .95 }, g).textContent = p.patient[v - 1];
+      g.onmouseenter = () => hover(p, v);
+      g.onmouseleave = () => { $("tip").style.opacity = 0; $("back").querySelectorAll(".could").forEach(e => e.remove()); };
+    }
+    nodes[v].setAttribute("class", "node" + (p.hard[v - 1] ? " hard" : "") + (L.rest.includes(v) ? " out" : ""));
+    nodes[v].style.transform = `translate(${L.pos[v][0]}px, ${L.pos[v][1]}px)`;
+  }
+  drawn.pos = L.pos;
+  drawn.r = L.r;
+
+  // numbers on the side
+  const total = count(cycles), most = count(p.plans.none), matched = new Set(cycles.flat());
+  const hardAll = p.hard.reduce((a, b) => a + b, 0), hardIn = p.hard.filter((h, k) => h && matched.has(k + 1)).length;
+  $("total").textContent = total;
+  $("totalText").textContent = `of ${p.n} patients get a kidney in this plan`;
+  $("gap").innerHTML = total === most ? "That is the most any plan could do, <b>even with no cap</b>."
+    : `<b>${most - total} fewer</b> than with no cap on cycle length (${most}).`;
+  $("hard").innerHTML = `<b>${hardIn} of ${hardAll}</b> hard-to-match patients are in the plan.`;
+  $("riskRow").hidden = state.goal !== "risk";
+  if (state.goal === "risk") {
+    const q = +state.level.risk, plain = expected(p.plans[state.cap], q);
+    $("risk").innerHTML = `Expect <b>${expected(cycles, q).toFixed(1)}</b> to go ahead if each donation has a ${100 * q}% chance of falling through. `
+      + `The plan that ignores this risk would get ${plain.toFixed(1)}.`;
+  }
+
+  buttons("cap", [["2", "2"], ["3", "3"], ["4", "4"], ["none", "No cap"]], state.cap, v => state.cap = v,
+    v => v === "none" && state.goal !== "most");
+  buttons("goal", Object.entries(GOALS), state.goal, v => { state.goal = v; if (v !== "most" && state.cap === "none") state.cap = "3"; });
+  $("levelField").hidden = state.goal === "most";
+  if (state.goal !== "most") {
+    $("levelName").textContent = LEVELS[state.goal].name;
+    buttons("level", LEVELS[state.goal].values, state.level[state.goal], v => state.level[state.goal] = v);
+  }
+}
+
+function hover(p, v) {
+  const to = p.arcs.filter(a => a[0] === v).map(a => a[1]);
+  for (const w of to) {
+    const [x1, y1] = p.pos[v], [x2, y2] = p.pos[w];
+    el("line", { class: "could", x1, y1, x2, y2 }, $("back"));
+  }
+  const tip = $("tip"), k = $("stage").clientWidth / W, [x, y] = p.pos[v];
+  tip.innerHTML = `Pair ${v}: patient ${p.patient[v - 1]}, donor ${p.donor[v - 1]}<br>`
+    + `Donor could give to ${to.length} other${to.length === 1 ? "" : "s"}`;
+  tip.style.left = Math.min(x * k + 16, $("stage").clientWidth - 230) + "px";
+  tip.style.top = y * k + 16 + "px";
+  tip.style.opacity = 1;
+}
+
+$("pool").append(...POOLS.map((p, k) => new Option(p.name, k)));
+$("pool").value = state.pool;
+$("pool").onchange = e => { state.pool = +e.target.value; draw(); };
+draw();
+</script>
+</body>
+</html>
